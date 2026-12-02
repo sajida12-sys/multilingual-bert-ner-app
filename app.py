@@ -1,42 +1,68 @@
-import gradio as gr
+import os
+import streamlit as st
+import pandas as pd
 from transformers import pipeline
 import torch
 
-# Load the model directly from your Hugging Face repository
-repo_id = "sajida12/bert-base-multilingual-cased-wikiann-ner"
-ner_pipeline = pipeline(
-    "token-classification",
-    model=repo_id,
-    tokenizer=repo_id,
-    aggregation_strategy="simple",
-    device=0 if torch.cuda.is_available() else -1,
+st.set_page_config(
+    page_title="BERT NER Application",
+    page_icon="🔎",
+    layout="centered"
 )
 
-def perform_ner(text):
-    try:
-        entities = ner_pipeline(text)
-        highlighted_entities = []
-        for entity in entities:
-            highlighted_entities.append({
-                "word": entity["word"],
-                "entity": entity["entity_group"],
-                "score": round(float(entity["score"]), 4)
-            })
-        return highlighted_entities
-    except Exception as e:
-        return f"Error: {str(e)}"
-
-demo = gr.Interface(
-    fn=perform_ner,
-    inputs=gr.Textbox(lines=3, placeholder="Enter text to detect entities..."),
-    outputs=gr.JSON(label="Detected Named Entities"),
-    title="Multilingual BERT NER App",
-    description=f"Enter a sentence in any language to extract Location (LOC), Organization (ORG), and Person (PER) entities using the model loaded from: {repo_id}",
-    examples=[
-        ["Sajida studies at the University of Gwadar in Pakistan."],
-        ["United Nations officials visited Tokyo to discuss global initiatives."]
-    ]
+st.title("BERT Named Entity Recognition")
+st.write(
+    "Enter a sentence to identify people, organizations, and locations using our fine-tuned mBERT model."
 )
 
-if __name__ == "__main__":
-    demo.launch()
+MODEL_ID = "sajida12/bert-base-multilingual-cased-wikiann-ner"
+
+@st.cache_resource
+def load_model(model_id):
+    return pipeline(
+        "token-classification",
+        model=model_id,
+        tokenizer=model_id,
+        aggregation_strategy="simple",
+        device=0 if torch.cuda.is_available() else -1
+    )
+
+try:
+    with st.spinner("Loading BERT model..."):
+        ner = load_model(MODEL_ID)
+except Exception as error:
+    st.error("Unable to load the Hugging Face model.")
+    st.code(str(error))
+    st.stop()
+
+user_text = st.text_area(
+    "Enter your sentence:",
+    value="Sajida studies at the University of Gwadar in Pakistan.",
+    height=120
+)
+
+if st.button("Identify Named Entities", type="primary"):
+    if not user_text.strip():
+        st.warning("Please enter some text.")
+    else:
+        with st.spinner("Analyzing text..."):
+            predictions = ner(user_text.strip())
+        
+        if predictions:
+            results = []
+            for item in predictions:
+                results.append({
+                    "Entity": item["word"],
+                    "Entity Type": item.get("entity_group", item.get("entity", "Unknown")),
+                    "Confidence": round(float(item["score"]), 4)
+                })
+            
+            st.subheader("Detected Entities")
+            df = pd.DataFrame(results)
+            st.dataframe(df, use_container_width=True, hide_index=True)
+            st.caption("Confidence represents the model's prediction score.")
+        else:
+            st.info("No named entities were detected.")
+
+st.divider()
+st.caption(f"Model Repository: sajida12/bert-base-multilingual-cased-wikiann-ner")
