@@ -37,7 +37,7 @@ except Exception as error:
 
 user_text = st.text_area(
     "Enter your sentence:",
-    value="Sajida studies at the University of Gwadar in Pakistan.",
+    value="Elon Musk founded SpaceX and Tesla in the United States",
     height=120
 )
 
